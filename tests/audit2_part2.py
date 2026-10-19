@@ -51,7 +51,7 @@ with sync_playwright() as pw:
       const board = TRY.leaderboard();
       const rows = [...document.querySelectorAll('#lbBody tr')];
       const names = rows.map(tr => tr.querySelector('.rn a').textContent.trim());
-      const pts = rows.map(tr => parseInt(tr.querySelector('.pts').textContent.trim(), 10));
+      const pts = rows.map(tr => parseInt(tr.querySelector('.pts').textContent.replace(/[.\s]/g, ''), 10));
       const pod = [...document.querySelectorAll('.pod-card h3 a')].map(a => a.textContent.trim());
       const formula = document.querySelector('[data-i18n="lb.formula"]') ? 
         [...document.querySelectorAll('p')].map(p=>p.textContent).join(' ') : '';
