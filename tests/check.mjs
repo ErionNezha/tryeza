@@ -3,6 +3,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildAll } from "../tools/build-restaurant-pages.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const win = {};
@@ -14,14 +15,19 @@ const { restorantet: R, qytetet } = win.TRYEZA, M = win.TRYEZA_MENUS, T = win.TR
 let fail = 0, pass = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("✗ " + msg); } };
 
+// one controlled cuisine vocabulary: every restaurant uses these labels, so the filter lists each kind of food once
+const CUISINES = ["Italiane", "Mesdhetare", "Shqiptare", "Japoneze", "Fuzion", "Greke", "Grill", "Peshk & fruta deti"];
+
 /* data integrity */
 const ids = new Set();
 for (const r of R) {
   ok(!ids.has(r.id), `duplicate id ${r.id}`); ids.add(r.id);
+  ok(/^[a-z0-9-]+$/.test(r.id), `${r.id}: id must be a lowercase slug (it is part of the page file name)`);
   ok(qytetet.includes(r.qytet), `${r.id}: unknown city ${r.qytet}`);
   ok(/^\+355 \d/.test(r.telefon) && /^355\d{8,9}$/.test(T.intl(r.telefon)), `${r.id}: bad phone ${r.telefon}`);
   ok([1, 2, 3].includes(r.cmim), `${r.id}: bad price level`);
   ok(r.kuzhina.length > 0 && r.pershkrim.length > 60, `${r.id}: missing cuisine/description`);
+  for (const k of r.kuzhina) ok(CUISINES.includes(k), `${r.id}: cuisine "${k}" is not in the controlled list`);
   ok(Array.isArray(r.zona) && r.zona.length > 0, `${r.id}: no zones`);
   for (const f of r.fotot) ok(fs.existsSync(path.join(ROOT, f.file)), `${r.id}: missing photo ${f.file}`);
   if (r.orare) for (const [d, list] of Object.entries(r.orare)) {
@@ -75,6 +81,31 @@ for (const page of fs.readdirSync(ROOT).filter(f => f.endsWith(".html"))) {
   const html = fs.readFileSync(path.join(ROOT, page), "utf8");
   for (const [, ref] of html.matchAll(/(?:src|href)="((?:css|js|fonts|icons|img)\/[^"?#]+)"/g)) ok(fs.existsSync(path.join(ROOT, ref)), `${page}: missing ${ref}`);
 }
+/* generated restaurant pages and sitemap match js/restaurants.js (fix: node tools/build-restaurant-pages.mjs) */
+const built = buildAll(ROOT);
+for (const [file, text] of built) {
+  const onDisk = fs.existsSync(path.join(ROOT, file)) ? fs.readFileSync(path.join(ROOT, file), "utf8").replace(/\r\n/g, "\n") : null;
+  ok(onDisk === text.replace(/\r\n/g, "\n"), `${file} is out of date: run node tools/build-restaurant-pages.mjs`);
+}
+for (const f of fs.readdirSync(ROOT)) if (/^restorant-.+\.html$/.test(f)) ok(built.has(f), `${f} belongs to no restaurant in js/restaurants.js`);
+
+/* booking states: a new request is "prepared" until WhatsApp or a call actually opens */
+{
+  const mem = {};
+  const bctx = vm.createContext({ window: {}, console, Intl, Date, URLSearchParams, navigator: { language: "sq" }, crypto: globalThis.crypto,
+    addEventListener() {}, location: { protocol: "file:", hostname: "" },
+    localStorage: { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); } } });
+  for (const f of ["js/restaurants.js", "js/core.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), bctx, { filename: f });
+  const B = bctx.window.TRY;
+  const rec = B.addBooking({ restId: "tirana-oda", date: "2099-01-01", time: "12:00", party: 2, zone: "any", name: "Test", phone: "+355 69 000 0000", notes: "" });
+  ok(B.bookings()[0].status === "pergatitur", "a new request starts as prepared, not sent");
+  B.markSent(rec.code, "copy-only-is-not-a-send");
+  ok(B.bookings()[0].status === "pergatitur", "only a real send changes the state");
+  B.markSent(rec.code, "whatsapp");
+  ok(B.bookings()[0].status === "derguar" && B.bookings()[0].sentVia === "whatsapp", "a WhatsApp tap marks the request sent");
+  ok(B.markSent(rec.code, "call") === null, "a sent request is not changed again by markSent");
+}
+
 const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
 for (const [, f] of sw.match(/SHELL = \[([\s\S]*?)\]/)[1].matchAll(/"([^"]+)"/g)) if (f !== "./") ok(fs.existsSync(path.join(ROOT, f)), `sw.js shell: missing ${f}`);
 

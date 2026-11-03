@@ -1,7 +1,7 @@
 /* TRYEZA — restaurant listing with filters synced to the URL */
 "use strict";
 (function () {
-  const { R, DATA, t, esc, $, norm, cardHTML, bindFavs, status, isOpenAt, toMin, favs, fmtDate, relDay, ICON } = TRY;
+  const { R, DATA, t, esc, $, norm, cardHTML, bindFavs, status, isOpenAt, slots, nowAL, addDays, toMin, favs, fmtDate, relDay, ICON } = TRY;
   TRY.strings({
     sq: {
       "skip": "Kalo te rezultatet", "l.title": "Restorantet", "l.sub": "Oraret, menutë dhe kontaktet janë verifikuar nga burimet zyrtare aty ku shënohet.",
@@ -27,11 +27,19 @@
   TRY.chrome("rest");
   $("#icoSearch").outerHTML = ICON.search;
 
+  // links made before the cuisine labels were normalised (see js/restaurants.js) still filter correctly
+  const OLD_CUISINE = { "Seafood": "Peshk & fruta deti", "Peshk": "Peshk & fruta deti", "Fruta deti": "Peshk & fruta deti", "Sushi": "Japoneze", "Pica": "",
+    "Tradicionale": "Shqiptare", "Tradicionale shqiptare": "Shqiptare", "Tradicionale shkodrane": "Shqiptare", "Tradicionale shqiptare veriore": "Shqiptare", "Tradicionale korçare": "Shqiptare" };
+  const cuisineParam = k => (k in OLD_CUISINE ? OLD_CUISINE[k] : k || "");
+  // a chosen day must fall in the same window the restaurant page accepts: today up to 59 days ahead
+  const today = nowAL().date;
+  const dayParam = d => (/^\d{4}-\d{2}-\d{2}$/.test(d || "") && d >= today && d <= addDays(today, 59) ? d : "");
+
   const P = new URLSearchParams(location.search);
   const S = {
-    q: P.get("q") || "", qytet: P.get("qytet") || "", k: P.get("kuzhina") || "", p: P.get("cmim") || "", sort: P.get("rendit") || "rec",
+    q: P.get("q") || "", qytet: P.get("qytet") || "", k: cuisineParam(P.get("kuzhina")), p: P.get("cmim") || "", sort: P.get("rendit") || "rec",
     open: P.get("hapur") === "1", menu: P.get("menu") === "1", fav: P.get("fav") === "1",
-    data: /^\d{4}-\d{2}-\d{2}$/.test(P.get("data") || "") ? P.get("data") : "", ora: /^\d{2}:\d{2}$/.test(P.get("ora") || "") ? P.get("ora") : "",
+    data: dayParam(P.get("data")), ora: /^\d{2}:\d{2}$/.test(P.get("ora") || "") ? P.get("ora") : "",
     persona: Math.min(20, Math.max(1, parseInt(P.get("persona"), 10) || 2)),
   };
   if (!DATA.qytetet.includes(S.qytet)) S.qytet = "";
@@ -57,6 +65,13 @@
     return menuText[r.id].find(n => norm(n).includes(nq)) || null;
   }
 
+  // the page re-renders only when some place's open state changes, so focus and scroll stay put
+  let shownKey = "";
+  // with a chosen day, bookable slots also change through the day (the 45-minute lead), so they are part of the key
+  const liveKey = () => R.map(r => { const s = status(r); return s.state + "|" + (s.detail || "") + (S.data ? "|" + slots(r, S.data).list.join(",") : ""); }).join(";");
+  const focusKey = () => { const a = document.activeElement; if (!a) return null; const k = a.hasAttribute("data-city") ? "data-city" : a.hasAttribute("data-flag") ? "data-flag" : null; return k ? [k, a.getAttribute(k)] : null; };
+  function restoreFocus(f) { if (!f) return; const el = [...document.querySelectorAll(`[${f[0]}]`)].find(x => x.getAttribute(f[0]) === f[1]); if (el) el.focus({ preventScroll: true }); }
+
   function sync() {
     const p = new URLSearchParams();
     if (S.q) p.set("q", S.q); if (S.qytet) p.set("qytet", S.qytet); if (S.k) p.set("kuzhina", S.k); if (S.p) p.set("cmim", S.p);
@@ -66,6 +81,7 @@
   }
 
   function render() {
+    const focus = focusKey();
     const nq = norm(S.q.trim()); const F = favs();
     let list = R.map(r => ({ r, dish: null })).filter(({ r }, i, arr) => {
       if (S.qytet && r.qytet !== S.qytet) return false;
@@ -74,6 +90,8 @@
       if (S.menu && !r.menu) return false;
       if (S.fav && !F.includes(r.id)) return false;
       if (S.open && status(r).state !== "open") return false;
+      // with a chosen day (and time) hide places that have no bookable slot then; unknown hours stay listed
+      if (S.data) { const sl = slots(r, S.data); if (!sl.approx && (S.ora ? !sl.list.includes(S.ora) : !sl.list.length)) return false; }
       if (nq) {
         const hay = norm([r.emer, r.qytet, r.lagje, r.kuzhina.join(" "), r.pershkrim].join(" "));
         if (!hay.includes(nq)) { const d = dishHit(r, nq); if (!d) return false; arr[i].dish = d; }
@@ -94,6 +112,7 @@
       return html;
     }).join("") : `<div class="empty" style="grid-column:1/-1"><h3>${esc(t("l.emptyT"))}</h3><p>${esc(t("l.emptyD"))}</p><button class="btn btn-ghost" type="button" id="reset">${esc(t("l.reset"))}</button></div>`;
     cityChips(); flagChips(); sync();
+    restoreFocus(focus); shownKey = liveKey();
   }
 
   let tm;
@@ -105,11 +124,11 @@
     const c = e.target.closest("[data-city]"); if (c) { S.qytet = c.dataset.city; render(); return; }
     const f = e.target.closest("[data-flag]"); if (f) { S[f.dataset.flag] = !S[f.dataset.flag]; render(); return; }
     if (e.target.closest("#clearWhen")) { S.data = ""; S.ora = ""; render(); return; }
-    if (e.target.closest("#reset")) { Object.assign(S, { q: "", qytet: "", k: "", p: "", open: false, menu: false, fav: false }); $("#q").value = ""; $("#fK").value = ""; $("#fP").value = ""; render(); }
+    if (e.target.closest("#reset")) { Object.assign(S, { q: "", qytet: "", k: "", p: "", open: false, menu: false, fav: false, data: "", ora: "" }); $("#q").value = ""; $("#fK").value = ""; $("#fP").value = ""; render(); }
   });
   bindFavs($("#list"));
   render();
   addEventListener("load", () => { if (S.q) render(); });
   // keep "open now" honest if the page stays open
-  setInterval(() => { if (S.open || !S.data) render(); }, 60000);
+  setInterval(() => { if (liveKey() !== shownKey) render(); }, 60000);
 })();

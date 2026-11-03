@@ -44,7 +44,7 @@
   const link = (u, txt) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(txt || u.replace(/^https?:\/\//, "").replace(/\/$/, "").slice(0, 48))}</a>` : t("c.none");
   document.getElementById("rows").innerHTML = TRY.R.map(r => {
     const v = r.verifikuar, ok = [v.telefon && t("c.tel"), v.adrese && t("c.addr"), v.orar && t("c.hours")].filter(Boolean);
-    return `<tr><td><a href="restorant.html?id=${encodeURIComponent(r.id)}">${esc(r.emer)}</a><br><span class="muted">${esc(r.qytet)}</span></td>
+    return `<tr><td><a href="restorant-${encodeURIComponent(r.id)}.html">${esc(r.emer)}</a><br><span class="muted">${esc(r.qytet)}</span></td>
       <td>${r.menu ? link(r.menu.url, t("c.items", { n: r.menu.nr })) : t("c.none")}</td>
       <td>${ok.length ? esc(ok.join(", ")) : t("c.none")}</td>
       <td>${link(r.web || r.burim)}</td></tr>`;

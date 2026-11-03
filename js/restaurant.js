@@ -50,7 +50,8 @@
   });
 
   const P = new URLSearchParams(location.search);
-  const r = T_.byId(P.get("id"));
+  // works for ?id= links (restorant.html) and for the per-restaurant pages (restorant-<id>.html)
+  const r = T_.byId(P.get("id") || ((location.pathname.match(/\/restorant-([^/]+)\.html$/) || [])[1] || null));
   const main = $("#main");
   T_.chrome("rest");
   if (!r) {
@@ -61,10 +62,12 @@
 
   /* ---------- SEO ---------- */
   const BASE = "https://erionnezha.github.io/tryeza/";
-  const pageUrl = BASE + "restorant.html?id=" + encodeURIComponent(r.id);
+  const pageUrl = BASE + "restorant-" + encodeURIComponent(r.id) + ".html";
   document.title = `${r.emer}, ${r.qytet} — menu, orari & rezervim · Tryeza`;
   const meta = (sel, v) => { const el = document.head.querySelector(sel); if (el) el.setAttribute("content", v); };
-  meta('meta[name="description"]', r.pershkrim.slice(0, 160));
+  // same cut as tools/build-restaurant-pages.mjs, which writes these tags into the static page too
+  const blurb = s => s.length <= 160 ? s : s.slice(0, 160).replace(/\s+\S*$/, "") + "…";
+  meta('meta[name="description"]', blurb(r.pershkrim));
   meta('meta[property="og:title"]', r.emer + " — Tryeza");
   if (r.fotot[0]) meta('meta[property="og:image"]', BASE + r.fotot[0].file);
   document.head.querySelector('link[rel="canonical"]').href = pageUrl;
@@ -246,14 +249,16 @@
       <div class="summary" style="text-align:left">${esc(t("b.sum", { p: b.party === 1 ? t("person") : t("persons", { n: b.party }), d: fmtDate(b.date), t: b.time }))}<br>${esc(r.emer)} · ${esc(b.name)}</div>
       <div class="actions">
         ${mobile ? `<a class="btn btn-wa btn-block" id="dWa" href="${T_.waHref(r.telefon, msg)}" target="_blank" rel="noopener">${esc(t("d.wa"))}</a>` : `<p class="note warn" style="text-align:left;margin:0">${esc(t("d.noWa"))}</p>`}
-        <a class="btn ${mobile ? "btn-ghost" : "btn-primary"} btn-block" href="${T_.telHref(r.telefon)}">${esc(t("d.call", { p: r.telefon }))}</a>
+        <a id="dCall" class="btn ${mobile ? "btn-ghost" : "btn-primary"} btn-block" href="${T_.telHref(r.telefon)}">${esc(t("d.call", { p: r.telefon }))}</a>
         <button class="btn btn-ghost btn-block" type="button" id="dCopy">${esc(t("d.copy"))}</button>
         <button class="btn btn-ghost btn-block" type="button" id="dIcs">${esc(t("d.ics"))}</button>
       </div>
       <p class="fine">${esc(t("d.sent"))}</p>
       <p style="display:flex;gap:1rem;justify-content:center;font-size:.9rem;margin:0"><a href="rezervimet.html">${esc(t("d.my"))}</a><a href="#rezervo" id="dAgain">${esc(t("d.again"))}</a></p>
     </div>`;
-    const wa = $("#dWa"); if (wa) wa.onclick = () => T_.updateBooking(b.code, { sentVia: "whatsapp" });
+    // only a real WhatsApp tap or call moves the request from "prepared" to "sent"
+    const wa = $("#dWa"); if (wa) wa.onclick = () => T_.markSent(b.code, "whatsapp");
+    $("#dCall").onclick = () => T_.markSent(b.code, "call");
     $("#dCopy").onclick = () => T_.copy(msg);
     $("#dIcs").onclick = () => T_.ics(b, r);
     $("#dAgain").onclick = e => { e.preventDefault(); B.time = null; form(); };

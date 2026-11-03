@@ -25,7 +25,7 @@
       "card.view": "Shiko & rezervo", "fav.add": "Shto te të preferuarat", "fav.on": "U shtua te të preferuarat", "fav.off": "U hoq nga të preferuarat",
       "price.1": "Lirë", "price.2": "Mesatare", "price.3": "Premium",
       "persons": "{n} persona", "person": "1 person",
-      "st.derguar": "Në pritje", "st.konfirmuar": "Konfirmuar", "st.anuluar": "Anuluar", "st.kaluar": "Kaloi",
+      "st.pergatitur": "I përgatitur", "st.derguar": "Në pritje", "st.konfirmuar": "Konfirmuar", "st.anuluar": "Anuluar", "st.kaluar": "Kaloi",
       "toast.copied": "U kopjua", "toast.copyFail": "Kopjimi s'u lejua nga shfletuesi",
       "wa.hello": "Përshëndetje {r}!", "wa.ask": "Dëshiroj të rezervoj një tavolinë:",
       "wa.date": "Data", "wa.time": "Ora", "wa.party": "Persona", "wa.zone": "Preferenca", "wa.name": "Emri", "wa.phone": "Tel", "wa.notes": "Shënime", "wa.code": "Kodi",
@@ -45,7 +45,7 @@
       "card.view": "View & book", "fav.add": "Save to favourites", "fav.on": "Saved to favourites", "fav.off": "Removed from favourites",
       "price.1": "Budget", "price.2": "Mid-range", "price.3": "Premium",
       "persons": "{n} people", "person": "1 person",
-      "st.derguar": "Awaiting reply", "st.konfirmuar": "Confirmed", "st.anuluar": "Cancelled", "st.kaluar": "Past",
+      "st.pergatitur": "Prepared", "st.derguar": "Awaiting reply", "st.konfirmuar": "Confirmed", "st.anuluar": "Cancelled", "st.kaluar": "Past",
       "toast.copied": "Copied", "toast.copyFail": "Your browser blocked copying",
       "wa.hello": "Përshëndetje {r}!", "wa.ask": "Dëshiroj të rezervoj një tavolinë:",
       "wa.date": "Data", "wa.time": "Ora", "wa.party": "Persona", "wa.zone": "Preferenca", "wa.name": "Emri", "wa.phone": "Tel", "wa.notes": "Shënime", "wa.code": "Kodi",
@@ -195,12 +195,18 @@
   const genCode = () => { const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; const a = new Uint32Array(6); (crypto.getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => a[i] = Math.random() * 1e9)); return "TRZ-" + [...a].map(x => A[x % A.length]).join(""); };
   function addBooking(b) {
     const all = bookings();
-    const rec = { ...b, code: genCode(), status: "derguar", createdAt: new Date().toISOString() };
+    const rec = { ...b, code: genCode(), status: "pergatitur", createdAt: new Date().toISOString() };
     all.push(rec); save(LS.bookings, all); return rec;
   }
   function updateBooking(code, patch) {
     const all = bookings(); const i = all.findIndex(b => b.code === code);
     if (i < 0) return null; Object.assign(all[i], patch); save(LS.bookings, all); return all[i];
+  }
+  // a request counts as sent only once the guest really opens WhatsApp or calls the restaurant
+  function markSent(code, via) {
+    const b = bookings().find(x => x.code === code);
+    if (!b || b.status !== "pergatitur" || !["whatsapp", "call"].includes(via)) return null;
+    return updateBooking(code, { status: "derguar", sentVia: via, sentAt: new Date().toISOString() });
   }
   function removeBooking(code) { save(LS.bookings, bookings().filter(b => b.code !== code)); }
   function isPast(b) { const n = nowAL(); return b.date < n.date || (b.date === n.date && toMin(b.time) + 120 < n.mins); }
@@ -233,10 +239,20 @@
     const dtEnd = endDate.replace(/-/g, "") + "T" + toHHMM(endM).replace(":", "") + "00";
     const e = s => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
-    const body = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//TRYEZA//SQ", "CALSCALE:GREGORIAN", "BEGIN:VEVENT",
-      "UID:" + b.code + "@tryeza", "DTSTAMP:" + stamp, "DTSTART;TZID=Europe/Tirane:" + dt, "DTEND;TZID=Europe/Tirane:" + dtEnd,
+    // Albania follows the EU clock change; defining the zone lets strict clients (Outlook) keep the local time
+    const body = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//TRYEZA//SQ", "CALSCALE:GREGORIAN",
+      "BEGIN:VTIMEZONE", "TZID:Europe/Tirane",
+      "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST", "DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
+      "BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET", "DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
+      "END:VTIMEZONE",
+      "BEGIN:VEVENT", "UID:" + b.code + "@tryeza", "DTSTAMP:" + stamp, "DTSTART;TZID=Europe/Tirane:" + dt, "DTEND;TZID=Europe/Tirane:" + dtEnd,
+      // tentative until the restaurant confirms the request
+      "STATUS:" + (b.status === "konfirmuar" ? "CONFIRMED" : "TENTATIVE"),
       "SUMMARY:" + e(r.emer + " — " + b.party + " persona"), "LOCATION:" + e(r.adrese),
-      "DESCRIPTION:" + e("Kërkesë rezervimi " + b.code + ". Konfirmo me restorantin: " + r.telefon), "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+      "DESCRIPTION:" + e("Kërkesë rezervimi " + b.code + ". Konfirmo me restorantin: " + r.telefon),
+      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + e("Rezervimi në " + r.emer + ": pas 24 orësh"), "TRIGGER:-PT24H", "END:VALARM",
+      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + e("Rezervimi në " + r.emer + ": pas 2 orësh"), "TRIGGER:-PT2H", "END:VALARM",
+      "END:VEVENT", "END:VCALENDAR"].join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([body], { type: "text/calendar;charset=utf-8" }));
     a.download = "tryeza-" + b.code + ".ics"; document.body.appendChild(a); a.click(); a.remove();
@@ -275,7 +291,8 @@
   }
   function cardHTML(r, opts = {}) {
     const st = opts.at ? atStatus(r, opts.at) : status(r);
-    const href = "restorant.html?id=" + encodeURIComponent(r.id) + (opts.query || "");
+    const q = opts.query || "";
+    const href = "restorant-" + encodeURIComponent(r.id) + ".html" + (q ? "?" + q.replace(/^&/, "") : "");
     return `<article class="card">
       <div class="card-media">${coverHTML(r)}
         <div class="badges">${badgeHTML(st, false)}${r.menu ? `<span class="badge menu">${esc(t("menu.badge"))}</span>` : ""}</div>
@@ -346,7 +363,7 @@
     nowAL, dowOf, addDays, toMin, toHHMM, fmtDate, relDay, dayLabel, DAYS, DAYS_SHORT, MONTHS,
     intervals, isOpenAt, status, atStatus, slots, hoursTable,
     intl, isMobileAL, telHref, waHref, validGuestPhone,
-    favs, isFav, toggleFav, bookings, addBooking, updateBooking, removeBooking, isPast, displayStatus, requestText, cancelText, ics,
+    favs, isFav, toggleFav, bookings, addBooking, updateBooking, markSent, removeBooking, isPast, displayStatus, requestText, cancelText, ics,
     toast, copy, ICON, coverHTML, badgeHTML, cardHTML, bindFavs, chrome,
   };
 })();

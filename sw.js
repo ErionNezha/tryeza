@@ -1,6 +1,6 @@
 /* TRYEZA — service worker: network-first for pages and data, cache fallback offline. */
 "use strict";
-var CACHE = "tryeza-v3";
+var CACHE = "tryeza-v4";
 var SHELL = ["./", "index.html", "restorante.html", "restorant.html", "rezervimet.html", "faq.html", "offline.html",
   "css/site.css", "js/core.js", "js/restaurants.js", "js/menus.js", "js/home.js", "js/list.js", "js/restaurant.js", "js/bookings.js",
   "fonts/Inter-600-latin.woff2", "fonts/CormorantGaramond-600-latin.woff2"];
@@ -32,7 +32,11 @@ self.addEventListener("fetch", function (e) {
     return res;
   }).catch(function () {
     return caches.match(req, { ignoreSearch: req.mode === "navigate" }).then(function (hit) {
-      return hit || (req.mode === "navigate" ? caches.match("offline.html") : Response.error());
+      if (hit) return hit;
+      if (req.mode !== "navigate") return Response.error();
+      // restaurant pages are copies of one template: an unvisited one still opens offline from the cached template
+      if (/\/restorant-[^/]+\.html$/.test(url.pathname)) return caches.match("restorant.html").then(function (tpl) { return tpl || caches.match("offline.html"); });
+      return caches.match("offline.html");
     });
   }));
 });

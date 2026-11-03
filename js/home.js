@@ -38,7 +38,8 @@
   $("#sD").innerHTML = Array.from({ length: 30 }, (_, i) => { const d = addDays(now.date, i); return `<option value="${d}">${i < 2 ? relDay(d) + " · " : ""}${esc(fmtDate(d))}</option>`; }).join("");
   const timeOpts = () => {
     const today = $("#sD").value === now.date; let html = `<option value="">${esc(t("s.anytime"))}</option>`;
-    for (let m = 12 * 60; m <= 23 * 60; m += 30) if (!today || m > now.mins + 30) html += `<option>${toHHMM(m)}</option>`;
+    // same lead time as the restaurant page (slots() in js/core.js), so every offered time can be booked
+    for (let m = 12 * 60; m <= 23 * 60; m += 30) if (!today || m > now.mins + 45) html += `<option>${toHHMM(m)}</option>`;
     const v = $("#sT").value; $("#sT").innerHTML = html; if ([...$("#sT").options].some(o => o.value === v)) $("#sT").value = v;
   };
   $("#sD").addEventListener("change", timeOpts); timeOpts();
