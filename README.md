@@ -1,93 +1,53 @@
-<!-- Created by Erion Nezha — © 2026 All rights reserved -->
-# TRYEZA — Rezervo tavolinën tënde në sekonda
+# Tryeza — restorante në Shqipëri, menu të vërteta, rezervim direkt
 
-Platformë shqiptare për zbulimin e restoranteve dhe **rezervimin e tavolinave online me konfirmim të menjëhershëm** — pa telefonata, falas për mysafirët.
+Tryeza është një faqe statike (HTML/CSS/JS, pa build step, pa server) për të gjetur restorante në Tiranë, Durrës, Shkodër, Korçë dhe Sarandë, për të parë **menutë zyrtare me çmime** dhe për t'i dërguar restorantit një **kërkesë për tavolinë** me WhatsApp ose telefon.
 
-**Live demo:** https://erionnezha.github.io/tryeza/
+**Live:** https://erionnezha.github.io/tryeza/
 
----
+## Çfarë bën
 
-## 🇦🇱 Shqip
+- **24 restorante**, 11 prej tyre me menu të plotë zyrtare (973 pjata), të marra nga faqet ose PDF-të zyrtare të restoranteve dhe të kontrolluara më 3 nëntor 2026. Çdo menu tregon burimin dhe datën.
+- **Verifikim i dukshëm:** telefoni, adresa dhe orari shënohen “✓ verifikuar” vetëm kur janë kontrolluar në burimin zyrtar; përndryshe “pa verifikuar”.
+- **Orari në kohë reale** (ora e Shqipërisë, `Europe/Tirane`), përfshirë oraret pas mesnate dhe me pushim në mes.
+- **Kërkim** sipas emrit, kuzhinës ose pjatës (p.sh. “tavë kosi” gjen restorantet që e kanë në menu), me filtra për qytetin, çmimin, “hapur tani”, “me menu” dhe të preferuarat. Filtrat ruhen në URL.
+- **Kërkesë për tavolinë:** persona → datë (restoranti mbyllur = çaktivizuar) → orë (nga orari i restorantit) → preferenca → emri/telefoni. Mesazhi dërgohet nga WhatsApp-i i mysafirit te restoranti; restoranti e konfirmon. Pa “tavolina të lira” të shpikura.
+- **Rezervimet e mia:** statuset (në pritje / konfirmuar / anuluar / kaloi), ridërgim, anulim me mesazh gati, ftesë kalendari `.ics`.
+- Shqip / English, light + dark mode, responsive, punon offline për faqet e hapura (service worker).
 
-TRYEZA (tryezë = tavolinë në gegërisht) është një aplikacion web statik, ultra-premium, i ndërtuar me HTML/CSS/JS vanilla — pa build step, pa varësi serveri.
+## Struktura
 
-### Çfarë bën
-- **Kërkim i zgjuar** — qytet (Tiranë, Korçë, Durrës, Shkodër), datë, orë, numër personash → badge disponueshmërie reale për çdo restorant
-- **21 restorante REALE** (6 Tiranë, 5 Korçë, 5 Durrës, 5 Shkodër) me **foto të vërteta** (42 foto lokale, me kredite autor/burim/licencë në faqen "Kreditë e fotove"), numra telefoni realë të verifikuar, orare, zona (sallë/tarracë), plan tavolinash
-- **Rezervim me 6 hapa** — persona → datë → orë (slot-e të lira të llogaritura) → zonë → tavolinë (planimetri SVG interaktive) → të dhënat e mysafirit → konfirmim me kod `TRZ-XXXXXX` + shkarkim ftese `.ics`
-- **Kontakt real me restorantin** — numri i telefonit i dukshëm në faqen e restorantit DHE në ekranin e konfirmimit ("Për konfirmim telefono: ...") + buton **"Dërgo me WhatsApp"** që hap `wa.me` me tekst të plotësuar automatikisht (emër, datë, orë, persona, zonë/tavolinë, kod TRZ, shënime) — rezervimi i shkon restorantit direkt, pa backend
-- **Rezervimet e mia** — kërkim me kod/telefon/emër, modifikim date/ore, anulim, ftesë kalendari
-- **Vlerësime** — shkruaj vlerësim, rating-u përditësohet live; **të preferuarat** (♥) ruhen lokalisht
-- **Sugjero restorant** — me votim komunitar
-- **Paneli i restorantit (demo)** — statistika, grafik rezervimesh/orë (canvas), no-show, gjenerim të dhënash demo, eksport CSV
-- **Blog + FAQ** — përmbajtje origjinale shqip
-- **Faqja "Kodi burimor"** — kodi i plotë i shfaqur me syntax highlighting të brendshëm
+```
+index.html          Kreu: kërkimi, qytetet, restorante me menu
+restorante.html     Lista me filtra (js/list.js)
+restorant.html      Faqja e restorantit: info, orari, menuja, kërkesa (js/restaurant.js)
+rezervimet.html     Rezervimet e mia (js/bookings.js)
+faq.html            Si funksionon
+kredite.html        Burimet e të dhënave dhe kreditë e fotove
+js/core.js          i18n, ora e Shqipërisë, oraret, ruajtja, WhatsApp, UI e përbashkët
+js/restaurants.js   Të dhënat e restoranteve (me `verifikuar`, `burim`, `menu.url`)
+js/menus.js         Menutë zyrtare: [kategoria, [[emri, çmimi në lekë | null, njësia?]]]
+css/site.css        Design system
+tests/check.mjs     Kontrollet e të dhënave dhe logjikës
+```
 
-### Teknologjitë
-HTML5 · CSS3 (design system dark premium + gold `#D4AF37`) · JavaScript vanilla · `localStorage` (namespace `tryeza.*`) · foto reale lokale (zero hotlink) + art gjenerativ SVG si fallback · i testuar me Playwright (rruga reale: kërkim → rezervim → WhatsApp → modifikim → anulim, 0 gabime).
+## Ekzekutimi lokal
 
-### Si ta ekzekutosh lokalisht
 ```bash
-cd tryeza
-python3 -m http.server 8000
-# hap http://127.0.0.1:8000
+python -m http.server 8000
 ```
 
-### Testet
+Hap http://localhost:8000
+
+## Testet
+
 ```bash
-python3 tests/validate.py   # rrjedha reale: kërkim → rezervim → modifikim → anulim → vlerësim → favorite
+node tests/check.mjs
 ```
 
----
+## Përditësimi i një menuje
 
-## 🇬🇧 English
+Ndrysho artikujt te `js/menus.js` dhe numrin `menu.nr` te `js/restaurants.js` (testi kontrollon që përputhen). Përditëso `menu.data` kur e kontrollon sërish me burimin.
 
-TRYEZA ("tryeza" = table in Gheg Albanian) is an ultra-premium static web app for discovering restaurants and **booking tables online with instant confirmation** — no phone calls, free for guests.
+## Licenca
 
-### Features
-- **Smart search** — city (Tirana, Korçë, Durrës, Shkodër), date, time, party size → real availability badge per restaurant
-- **21 REAL restaurants** (6 Tirana, 5 Korçë, 5 Durrës, 5 Shkodër) with **real photos** (42 local photos, credited author/source/license on the "Photo credits" page), verified real phone numbers, hours, zones (hall/terrace), table floor plans
-- **6-step booking** — party → date → time (computed free slots) → zone → table (interactive SVG floor plan) → guest details → confirmation with `TRZ-XXXXXX` code + downloadable `.ics` invite
-- **Real restaurant contact** — phone number visible on the restaurant page AND on the confirmation screen ("Për konfirmim telefono: ...") + **"Send via WhatsApp"** button opening `wa.me` with prefilled text (name, date, time, guests, zone/table, TRZ code, notes) — the booking reaches the restaurant directly, no backend needed
-- **My bookings** — lookup by code/phone/name, reschedule, cancel, calendar invite
-- **Reviews** — write a review, rating updates live; **favorites** (♥) stored locally
-- **Suggest a restaurant** — with community voting
-- **Restaurant dashboard (demo)** — stats, bookings/hour chart (canvas), no-show marking, demo data generator, CSV export
-- **Blog + FAQ** — original Albanian content
-- **"Source code" page** — full source displayed with a built-in syntax highlighter
-
-### Tech
-HTML5 · CSS3 (dark premium + gold `#D4AF37` design system) · vanilla JavaScript · `localStorage` (`tryeza.*` namespace) · real local photos (zero hotlinking) + generative SVG art as fallback · tested with Playwright (real path: search → booking → WhatsApp → reschedule → cancel, 0 errors).
-
-### Run locally
-```bash
-cd tryeza
-python3 -m http.server 8000
-# open http://127.0.0.1:8000
-```
-
----
-
-## Struktura / Structure
-
-```
-tryeza/
-├── index.html          # Kreu — hero + kërkim + karusel + qytete
-├── restorante.html     # Lista me filtra, renditje, badge disponueshmërie
-├── restorant.html      # Detaji + widget rezervimi (6 hapa)
-├── rezervimet.html     # Rezervimet e mia (kërkim/modifiko/anulo)
-├── sugjero.html        # Sugjero restorant + votim
-├── dashboard.html      # Paneli i restorantit (demo)
-├── blog.html           # Blog (6 artikuj origjinalë)
-├── faq.html            # Pyetje të shpeshta
-├── kodi.html           # Kodi burimor me highlighting
-├── kredite.html        # Kreditë e fotove (autor/burim/licencë)
-├── img/<id>/           # Fotot reale të restoranteve (lokale, 42)
-├── css/style.css       # Design system
-├── js/data.js          # 21 restorante REALE me foto e telefona të verifikuar
-├── js/app.js           # Motori: disponueshmëri, rezervime, vlerësime, art SVG
-└── tests/validate.py   # Testet Playwright
-```
-
-## Licenca / License
-MIT — shih `LICENSE`. Krijuar nga **Erion Nezha** — © 2026 All rights reserved.
+MIT, shih `LICENSE`. Krijuar nga **Erion Nezha**. Fotot u përkasin autorëve të shënuar te `kredite.html`.

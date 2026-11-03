@@ -1,94 +1,38 @@
-/* Created by Erion Nezha — © 2026 All rights reserved */
-/* TRYEZA — Service Worker: offline-first shell, network-first pages. */
+/* TRYEZA — service worker: network-first for pages and data, cache fallback offline. */
 "use strict";
+var CACHE = "tryeza-v3";
+var SHELL = ["./", "index.html", "restorante.html", "restorant.html", "rezervimet.html", "faq.html", "offline.html",
+  "css/site.css", "js/core.js", "js/restaurants.js", "js/menus.js", "js/home.js", "js/list.js", "js/restaurant.js", "js/bookings.js",
+  "fonts/Inter-600-latin.woff2", "fonts/CormorantGaramond-600-latin.woff2"];
 
-var CACHE = "tryeza-v2";
-var SCOPE_URL = self.registration.scope; // p.sh. https://erionnezha.github.io/tryeza/
-var U = function (p) { return new URL(p, SCOPE_URL).toString(); };
-
-/* Shell-i minimal — NUK pre-cache-ohen fotot (janë shumë); ato ruhen në runtime. */
-var SHELL = [
-  U("./"),
-  U("index.html"),
-  U("offline.html"),
-  U("css/style.css"),
-  U("js/data.js"),
-  U("js/i18n.js"),
-  U("js/app.js"),
-  U("js/assistant.js"),
-  U("js/pwa.js"),
-  U("manifest.webmanifest"),
-  U("icons/icon-192.png"),
-  U("icons/icon-512.png"),
-  U("icons/apple-touch-icon.png")
-];
-
-self.addEventListener("install", function (event) {
-  event.waitUntil(
-    caches.open(CACHE)
-      .then(function (cache) { return cache.addAll(SHELL); })
-      .then(function () { return self.skipWaiting(); })
-  );
+self.addEventListener("install", function (e) {
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
 });
-
-self.addEventListener("activate", function (event) {
-  event.waitUntil(
-    caches.keys()
-      .then(function (keys) {
-        return Promise.all(keys.map(function (k) {
-          return k === CACHE ? null : caches.delete(k);
-        }));
-      })
-      .then(function () { return self.clients.claim(); })
-  );
+self.addEventListener("activate", function (e) {
+  e.waitUntil(caches.keys().then(function (keys) {
+    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }));
 });
-
-self.addEventListener("fetch", function (event) {
-  var req = event.request;
-
-  /* Vetëm GET pa Range (video/audio me range kalojnë direkt në rrjet). */
+self.addEventListener("fetch", function (e) {
+  var req = e.request;
   if (req.method !== "GET" || req.headers.has("range")) return;
-
-  var url;
-  try { url = new URL(req.url); } catch (e) { return; }
-  var sameOrigin = url.origin === self.location.origin;
-
-  /* --- Navigimet: network-first, fallback cache, pastaj offline.html --- */
-  if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req)
-        .then(function (res) {
-          if (res && res.ok) {
-            var copy = res.clone();
-            caches.open(CACHE).then(function (c) { c.put(req, copy); });
-          }
-          return res;
-        })
-        .catch(function () {
-          return caches.match(req, { ignoreSearch: true }).then(function (hit) {
-            return hit || caches.match(U("offline.html"));
-          });
-        })
-    );
+  var url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+  var isImg = req.destination === "image" || req.destination === "font";
+  if (isImg) {
+    // images & fonts rarely change: cache-first
+    e.respondWith(caches.match(req).then(function (hit) {
+      return hit || fetch(req).then(function (res) { if (res.ok) { var c = res.clone(); caches.open(CACHE).then(function (k) { k.put(req, c); }); } return res; });
+    }));
     return;
   }
-
-  if (!sameOrigin) return; // cross-origin: rrjet i zakonshëm, pa cache
-
-  /* --- Asset-et statike (CSS/JS/fonte/imazhe): stale-while-revalidate --- */
-  var dest = req.destination;
-  if (["style", "script", "font", "image", ""].indexOf(dest) !== -1) {
-    event.respondWith(
-      caches.match(req, { ignoreSearch: true }).then(function (hit) {
-        var net = fetch(req).then(function (res) {
-          if (res && res.status === 200) {
-            var copy = res.clone();
-            caches.open(CACHE).then(function (c) { c.put(req, copy); });
-          }
-          return res;
-        }).catch(function () { return hit; });
-        return hit || net;
-      })
-    );
-  }
+  // pages, scripts, styles: network-first so content (menus, hours) is always current
+  e.respondWith(fetch(req).then(function (res) {
+    if (res.ok) { var c = res.clone(); caches.open(CACHE).then(function (k) { k.put(req, c); }); }
+    return res;
+  }).catch(function () {
+    return caches.match(req, { ignoreSearch: req.mode === "navigate" }).then(function (hit) {
+      return hit || (req.mode === "navigate" ? caches.match("offline.html") : Response.error());
+    });
+  }));
 });
